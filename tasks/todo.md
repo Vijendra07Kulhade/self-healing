@@ -5,11 +5,11 @@ complete merely because scaffolding or an unverified adapter exists.
 
 - [ ] T01 Package/configuration — validated snapshots, redacted errors, contracts;
   verify configuration and contract unit tests. Dependencies: none.
-- [ ] T02 Durable admission — PostgreSQL migrations, idempotent triggers/sessions;
+- [x] T02 Durable admission — PostgreSQL migrations, idempotent triggers/sessions;
   verify HTTP admission, concurrency and payload conflicts. Depends: T01.
 - [ ] T03 Worker ownership — claim/heartbeat/events/budget/resume projections;
   verify stale owner, cancellation and recoverable work. Depends: T02.
-- [ ] T04 Native agent — Deep Agents graph/checkpoints/tools/child definitions;
+- [x] T04 Native agent — Deep Agents graph/checkpoints/tools/child definitions;
   verify scripted-model collection and bounded delegation. Depends: T03.
 - [ ] T05 User interaction — clarification/approval/steering endpoints and resume;
   verify exact version-bound response behavior and approval consumption. Depends: T04.
@@ -28,3 +28,8 @@ complete merely because scaffolding or an unverified adapter exists.
 
 Checkpoint after each verified slice: relevant tests pass, no disabled checks,
 application still imports/builds, and spec contracts remain intact.
+
+2026-12-04: added runnable FastAPI/worker entry points and a full HTTP-to-native-
+graph-to-incident test, including actual specialist delegation. The root
+[TODO.md](../TODO.md) distinguishes completed endpoint wiring from pending
+lifecycle, recovery-hardening, quality and push/callback features.

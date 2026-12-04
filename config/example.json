@@ -1,0 +1,49 @@
+{
+  "model": "openai:gpt-4.1",
+  "database_url_env": "HARNESS_DATABASE_URL",
+  "artifact_root": "data/artifacts",
+  "principals": {
+    "operator": {
+      "token_env": "HARNESS_API_TOKEN",
+      "scopes": ["local"],
+      "roles": ["operator", "approver"]
+    }
+  },
+  "sources": {
+    "example-logs": {
+      "kind": "file",
+      "path": "config/fixtures/logs.json",
+      "version": "1",
+      "scopes": ["local"],
+      "result_key": "events",
+      "parameters_schema": {"type": "object", "additionalProperties": false}
+    }
+  },
+  "triggers": {
+    "log-investigation": {
+      "domain": "log-analysis",
+      "prompt": "Collect evidence, investigate probable failures, and register supported incidents.",
+      "sources": ["example-logs"],
+      "scopes": ["local"],
+      "defaults": {
+        "target_id": "example-agent",
+        "service": "checkout",
+        "environment": "local"
+      },
+      "inputs_schema": {
+        "type": "object",
+        "properties": {
+          "target_id": {"type": "string", "minLength": 1},
+          "service": {"type": "string", "minLength": 1},
+          "environment": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "default_trigger": "log-investigation",
+  "handoff": {
+    "pull_enabled": true,
+    "target_mappings": {"example-agent": "example-agent-repository"}
+  }
+}

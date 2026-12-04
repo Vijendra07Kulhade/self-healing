@@ -1,9 +1,10 @@
 # Next changes
 
-Build checkpoint: 2026-12-03. The repository contains the agreed specifications
-and a tested implementation foundation. It is **not yet a runnable FastAPI
-service or a completed V1 harness**. Continue the approved scope rather than
-restarting design. [Detailed task tracking](tasks/todo.md),
+Build checkpoint: 2026-12-04. The repository now contains a runnable FastAPI
+trigger service and standalone worker using the native Deep Agents model/tool
+loop, autonomous collection, incident-manager delegation, and record persistence.
+The full V1 remains in progress. Continue the approved scope rather than
+restarting design. [Startup instructions](README.md), [detailed task tracking](tasks/todo.md),
 [implementation plan](tasks/plan.md), [specifications](spec/README.md), and
 [27 acceptance scenarios](spec/acceptance.md) are the reference documents.
 
@@ -18,22 +19,29 @@ restarting design. [Detailed task tracking](tasks/todo.md),
   initial coding-work/outbox creation, and atomic coding-work claims.
 - Native Deep Agents graph with analyst/incident-manager slots, planning,
   fenced PostgreSQL checkpoints, and a deterministic model integration test.
+- Installed API/worker executables and Python module entry points, configured
+  bearer authentication, trigger/status/session/artifact/event/response endpoints,
+  incident/work queries and work claims, example settings and database Compose.
+- Real HTTP → worker → model/tool loop → incident-manager delegation → incident
+  and coding-work persistence acceptance test, plus clarification/resume and
+  separate-process startup checks. Only provider responses are scripted in tests.
 
 These are implemented subsets; the checkboxes below identify missing work.
 
-## Next working slice: prompt to persisted investigation
+## Prompt-to-investigation slice
 
-- [ ] Implement the FastAPI application factory and lifespan resources.
-- [ ] Add verified bearer-token/principal/scope dependencies using configured
+- [x] Implement the FastAPI application factory and lifespan resources.
+- [x] Add verified bearer-token/principal/scope dependencies using configured
   environment secret references; do not introduce anonymous fallback.
-- [ ] Bind `/v1/triggers`, sessions/runs/status, clarification/approval responses,
+- [x] Bind `/v1/triggers`, sessions/runs/status, clarification/approval responses,
   cancellation, artifacts, and progress polling/SSE to the existing modules.
-- [ ] Add the worker entry point with claim/heartbeat/shutdown coordination.
-- [ ] Compose domain registrations and incident-manager tools. The runtime's
-  default domain tool factory is currently empty; record persistence must be
-  wired explicitly rather than left to model prose.
-- [ ] Prove prompt-only HTTP submission → autonomous collection → validated
+- [x] Add the worker entry point with claim/heartbeat/shutdown coordination.
+- [x] Compose domain registrations and incident-manager tools through the shared
+  API/worker composition factory. The shipped log domain has working record tools.
+- [x] Prove prompt-only HTTP submission → autonomous collection → validated
   findings → incident/work creation with deterministic fixtures and PostgreSQL.
+- [ ] Add steering input during an active run and complete lifecycle-specific
+  approval tooling; response/decision endpoints alone do not implement those actions.
 
 ## Complete incident management and external handoff
 
@@ -82,9 +90,10 @@ These are implemented subsets; the checkboxes below identify missing work.
 
 - [ ] Add version-tracked application migrations, restricted database roles,
   configured retention/cleanup, and artifact orphan reconciliation.
-- [ ] Add example configuration/environment files, Compose setup, and a README
+- [x] Add example configuration/environment files, Compose setup, and a README
   with API/worker startup and local test instructions.
-- [ ] Build and inspect the wheel, including packaged migration files.
+- [x] Build and inspect the wheel, including packaged migration files and both
+  executable entry points.
 - [ ] Expand coverage to the full acceptance matrix, review permissions and
   concurrency rules, and record any remaining live-integration limitations.
 
@@ -105,5 +114,8 @@ before truncating test tables. Never point these tests at a production database.
 The current test container is named `self-healing-test-postgres` and uses
 `postgres:17-alpine`; its credentials are local disposable test values.
 
-Last verification at this checkpoint: 18 tests passed, including real PostgreSQL
-checks. Tests are not evidence that the unfinished endpoints/features above exist.
+Latest verification: 24 tests passed, Ruff lint/format passed, and source/wheel
+builds passed. The suite includes the native model/tool/delegation path, source
+failure recovery, clarification/resume, and executable startup checks. Provider
+responses are scripted; no paid model call is required. These checks do not
+imply that the unchecked lifecycle/handoff features above exist.

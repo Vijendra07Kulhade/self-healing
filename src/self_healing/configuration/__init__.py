@@ -138,4 +138,7 @@ class Settings(ConfigModel):
 
 def load_settings(path: Path | str | None = None) -> Settings:
     path = Path(path or os.environ.get("HARNESS_CONFIG", "config/local.json"))
-    return Settings.model_validate(json.loads(path.read_text()))
+    values = json.loads(path.read_text())
+    if os.environ.get("HARNESS_MODEL"):
+        values["model"] = os.environ["HARNESS_MODEL"]
+    return Settings.model_validate(values)

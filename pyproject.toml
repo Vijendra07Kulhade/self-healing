@@ -16,6 +16,10 @@ dependencies = [
 [dependency-groups]
 dev = ["pytest", "pytest-asyncio", "ruff", "build"]
 
+[project.scripts]
+self-healing-api = "self_healing.api.app:main"
+self-healing-worker = "self_healing.api.worker:main"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/self_healing"]
 

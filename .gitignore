@@ -9,4 +9,5 @@ __pycache__/
 !.env.example
 dist/
 data/
+config/local.json
 *.egg-info/

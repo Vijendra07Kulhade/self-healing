@@ -2,7 +2,8 @@
 
 Status: module responsibilities and dependency map approved by the user on
 2026-12-02. Detailed module specifications are proposed for separate review;
-no application code implemented.
+implementation is in progress. The executable slice is documented in
+[README.md](../README.md); remaining V1 work is tracked in [TODO.md](../TODO.md).
 
 ## Objective and agreed context
 

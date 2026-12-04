@@ -38,3 +38,10 @@ def test_rejects_lease_shorter_than_heartbeat():
 def test_rejects_anonymous_configuration():
     with pytest.raises(ValueError, match="principal"):
         Settings.model_validate({**config(), "principals": {}})
+
+
+def test_administrator_can_select_model_through_environment(tmp_path, monkeypatch):
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(config()))
+    monkeypatch.setenv("HARNESS_MODEL", "openai:configured-model")
+    assert load_settings(path).model == "openai:configured-model"

@@ -282,6 +282,21 @@ class IncidentStore:
                 "next_cursor": str(rows[limit - 1]["id"]) if len(rows) > limit else None,
             }
 
+    async def effects(self, run_id, scope):
+        async with self.db.connection() as conn:
+            rows = await (
+                await conn.execute(
+                    "SELECT DISTINCT a.record_id,s.work_id FROM incident.audit_events a "
+                    "LEFT JOIN incident.work_subjects s ON s.record_id=a.record_id "
+                    "WHERE a.scope=%s AND a.operation_id LIKE %s",
+                    (scope, f"{run_id}:%"),
+                )
+            ).fetchall()
+        return {
+            "record_refs": sorted({str(row["record_id"]) for row in rows if row["record_id"]}),
+            "work_refs": sorted({str(row["work_id"]) for row in rows if row["work_id"]}),
+        }
+
     def _token(self, claim_id, actor, execution_id):
         if not self.claim_secret:
             raise HarnessError("CAPABILITY_UNAVAILABLE", "Claim secret is not configured", 503)

@@ -1,0 +1,12 @@
+{
+  "events": [
+    {
+      "id": "example-checkout-001",
+      "event_time": "2026-12-04T05:00:00Z",
+      "exception": "ValueError",
+      "code": "INVALID_ITEM_COUNT",
+      "message": "Checkout failed: invalid literal for int() with base 10: 'two' request_id=demo-001",
+      "frames": ["checkout.py:parse_item_count", "checkout.py:create_order"]
+    }
+  ]
+}

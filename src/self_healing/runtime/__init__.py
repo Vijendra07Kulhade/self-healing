@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import time
+from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -16,7 +17,7 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import AgentMiddleware, TodoListMiddleware
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.messages import HumanMessage
-from langchain_core.tools import tool
+from langchain_core.tools import BaseTool, tool
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.types import Command, interrupt
 
@@ -30,8 +31,11 @@ logger = logging.getLogger(__name__)
 class DomainDefinition:
     id: str
     instructions: str
-    tool_factory: object = field(default=lambda lease, caps: [])
+    tool_factory: Callable[[dict, Capabilities], list[BaseTool]] = field(
+        default=lambda lease, caps: []
+    )
     manager_instructions: str = "Manage records only through the supplied validated tools."
+    effect_reader: Callable[[dict], Awaitable[dict]] | None = None
 
 
 class FencedSaver(AsyncPostgresSaver):
@@ -61,6 +65,7 @@ class ExecutionPolicy(AgentMiddleware):
             .get("model_calls", self.settings.budget.model_calls)
         )
         await self.sessions.reserve(self.lease, "model_calls", limit)
+        await self.sessions.event(self.lease, "model_step", {"phase": "select_action"})
         return await handler(request)
 
     async def awrap_tool_call(self, request, handler):
@@ -105,7 +110,18 @@ class AgentRuntime:
         @tool
         async def collect_evidence(source_id: str, parameters: dict) -> dict:
             """Collect bounded evidence from a configured source without a caller upload."""
-            return await caps.collect(source_id, parameters)
+            try:
+                return await caps.collect(source_id, parameters)
+            except HarnessError as exc:
+                if exc.code not in {"SOURCE_UNAVAILABLE", "INVALID_SOURCE_RESULT"}:
+                    raise
+                return {
+                    "source_id": source_id,
+                    "error": {
+                        "code": exc.code,
+                        "message": exc.message,
+                    },
+                }
 
         @tool
         async def ask_user(question: str) -> str:
@@ -199,6 +215,9 @@ class AgentRuntime:
             definition = self.definitions.get(lease["data"]["domain"])
             if definition is None:
                 raise HarnessError("CAPABILITY_UNAVAILABLE", "Domain is not registered", 503)
+            principal = self.settings.principals.get(lease["actor"])
+            if not principal or lease["scope"] not in principal.scopes:
+                raise HarnessError("ACCESS_DENIED", "Run principal is no longer authorized", 403)
             caps = Capabilities(self.settings, self.sessions, lease)
             saver = FencedSaver(self.sessions, lease)
             graph = self.graph(lease, definition, caps, saver)
@@ -265,6 +284,8 @@ class AgentRuntime:
                     for reference in finding.evidence_refs:
                         await caps.evidence(reference)
                 result = result.model_dump()
+                if definition.effect_reader:
+                    result.update(await definition.effect_reader(lease))
                 result["active_seconds_this_attempt"] = time.monotonic() - started
                 await self.sessions.finish(lease, "completed", result)
         except (HarnessError, TimeoutError) as exc:
