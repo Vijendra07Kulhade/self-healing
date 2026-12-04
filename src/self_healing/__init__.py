@@ -1,0 +1,1 @@
+"""Prompt-triggered investigation harness."""

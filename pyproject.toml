@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "self-healing-harness"
+version = "0.1.0"
+description = "Durable prompt-triggered investigation and incident management"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  "fastapi", "uvicorn", "pydantic>=2", "httpx", "python-multipart",
+  "psycopg[binary,pool]", "deepagents", "langchain", "langchain-openai",
+  "langgraph-checkpoint-postgres", "langchain-mcp-adapters", "jsonschema",
+]
+
+[dependency-groups]
+dev = ["pytest", "pytest-asyncio", "ruff", "build"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/self_healing"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"migrations/application" = "self_healing/sql"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = ["postgres: disposable PostgreSQL integration", "sandbox: Docker isolation"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC"]
