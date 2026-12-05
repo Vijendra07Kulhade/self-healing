@@ -11,15 +11,109 @@ native `create_deep_agent` graph with planning, bounded tools, a domain analyst,
 and an incident-manager sub-agent. This repository does not implement a substitute
 model loop or expose private chain-of-thought.
 
-## Start locally
+## Codex project commands
+
+Repository-local skills in `.agents/skills/` provide these Codex commands:
+
+| Command | Workflow |
+| --- | --- |
+| `$plan` | Inspect progress and plan the next slice using agent-skills planning-and-task-breakdown. |
+| `$verify` | Run Ruff, unit/integration tests, and the build; diagnose failures using agent-skills debugging-and-error-recovery. |
+| `$specs` | Inspect specifications or draft a requested change using agent-skills spec-driven-development. |
+| `$install` | Build the Docker image, prepare missing local configuration, and verify container entry points. |
+
+The referenced `agent-skills` plugin must be available in Codex. Add a task after
+the command to focus it, for example `$plan finish coding handoff` or
+`$specs add callback authentication`. In Codex CLI or the IDE extension, type `$`
+or use `/skills` to select a workflow. Restart Codex if new skills do not appear.
+These commands are instructions for Codex; verification and installation run
+only when invoked.
+
+## Install and run with Docker
+
+Requires Docker with Docker Compose and a running Docker engine. Host Python and
+uv are optional. `$install` prepares missing configuration files, builds the
+shared API/worker image from `uv.lock`, and checks both entry points without
+starting services. To perform the same setup manually from the repository root:
+
+```sh
+test -e .env || cp .env.example .env
+test -e config/local.json || cp config/example.json config/local.json
+docker compose config --quiet
+docker compose build api
+docker compose run --rm --no-deps api self-healing-api --help
+docker compose run --rm --no-deps worker self-healing-worker --help
+```
+
+Edit `.env` to set `OPENAI_API_KEY` (or your selected provider's credential),
+`HARNESS_API_TOKEN`, `HARNESS_CLAIM_SECRET`, and `POSTGRES_PASSWORD`. Select the
+provider/model with `HARNESS_MODEL`. Compose derives the application database URL
+from `POSTGRES_PASSWORD` using the internal hostname `postgres`. For an external
+database or a password with URL-reserved characters, set
+`HARNESS_DOCKER_DATABASE_URL` with the URL-encoded password. Custom configuration
+should use `HARNESS_DATABASE_URL` as its `database_url_env`.
+
+Start the stack when ready:
+
+```sh
+docker compose up -d --wait
+docker compose logs -f api worker
+```
+
+The API is at `http://127.0.0.1:8000`. Both application services wait for a healthy
+PostgreSQL 17 container, mount `config/` read-only, and share a persistent artifact
+volume at `/app/data/artifacts`. Keep `artifact_root` at `data/artifacts` (or that
+absolute path) to use the shared volume. The image runs as a non-root user and
+excludes local configuration and credentials from its build context.
+`docker compose down` stops the stack while retaining database and artifact
+volumes. Changing `POSTGRES_PASSWORD` after database initialization also requires
+updating that database role's password.
+
+The dependency layering follows the [uv Docker guide](https://docs.astral.sh/uv/guides/integration/docker/#intermediate-layers),
+and database readiness uses [Compose health dependencies](https://docs.docker.com/compose/how-tos/startup-order/).
+
+## Use Replicate
+
+Set these values in `.env` to use Replicate for the coordinator and its specialists:
+
+```dotenv
+HARNESS_MODEL=replicate:ibm-granite/granite-4.1-8b
+REPLICATE_API_TOKEN=your-replicate-token
+```
+
+`OPENAI_API_KEY` is unnecessary when Replicate is selected. Keep the API token,
+claim secret, and database settings configured as above. Compose passes `.env`
+to both application services. Rebuild after updating dependencies, then recreate
+the services to pick up your environment changes:
+
+```sh
+docker compose build api
+docker compose up -d --wait
+```
+
+The adapter uses the [LangChain Replicate chat integration](https://github.com/ibm-granite-community/langchain-replicate#tool-calling),
+locked to an upstream Git commit because it is not published on the package
+registry. The image includes Git to install that dependency. Choose a compatible
+chat model that accepts messages and tools and returns chat-completion output;
+arbitrary text or image prediction models cannot drive this agent. The example
+above is the integration's documented tool-calling model. Model versions can be
+pinned with `replicate:owner/name:version`.
+
+Credentials are read from `REPLICATE_API_TOKEN` at execution time and stay out of
+stored run configuration. Provider tests use simulated HTTP responses to verify
+tool execution and structured results; they do not verify live model quality or
+account access. Existing provider identifiers such as `openai:gpt-4.1` continue
+to use LangChain's normal model selection.
+
+## Optional host development
 
 Requires Python 3.12 or 3.13, uv, and PostgreSQL 17 (or Docker for the included
 database). Run these commands from the repository root:
 
 ```sh
-uv sync --frozen
-cp config/example.json config/local.json
-cp .env.example .env
+uv sync --frozen --group dev
+test -e config/local.json || cp config/example.json config/local.json
+test -e .env || cp .env.example .env
 ```
 
 Edit `.env`: set your model/provider credential, API token, claim secret, and

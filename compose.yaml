@@ -1,4 +1,33 @@
+x-application: &application
+  image: self-healing-harness:local
+  build: .
+  init: true
+  env_file: .env
+  environment:
+    HARNESS_CONFIG: /app/config/local.json
+    # Host-side HARNESS_DATABASE_URL uses localhost; containers use service DNS.
+    HARNESS_DATABASE_URL: ${HARNESS_DOCKER_DATABASE_URL:-postgresql://harness:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/harness}
+  volumes:
+    - ./config:/app/config:ro
+    - artifacts:/app/data/artifacts
+  depends_on:
+    postgres:
+      condition: service_healthy
+
 services:
+  api:
+    <<: *application
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+  worker:
+    <<: *application
+    command: ["self-healing-worker"]
   postgres:
     image: postgres:17-alpine
     environment:
@@ -16,3 +45,4 @@ services:
       retries: 20
 volumes:
   postgres-data:
+  artifacts:

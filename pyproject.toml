@@ -8,9 +8,19 @@ version = "0.1.0"
 description = "Durable prompt-triggered investigation and incident management"
 requires-python = ">=3.12,<3.14"
 dependencies = [
-  "fastapi", "uvicorn", "pydantic>=2", "httpx", "python-multipart",
-  "psycopg[binary,pool]", "deepagents", "langchain", "langchain-openai",
-  "langgraph-checkpoint-postgres", "langchain-mcp-adapters", "jsonschema",
+  "fastapi",
+  "uvicorn",
+  "pydantic>=2",
+  "httpx",
+  "python-multipart",
+  "psycopg[binary,pool]",
+  "deepagents",
+  "langchain",
+  "langchain-openai",
+  "langgraph-checkpoint-postgres",
+  "langchain-mcp-adapters",
+  "jsonschema",
+  "langchain-replicate",
 ]
 
 [dependency-groups]
@@ -38,3 +48,6 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "ASYNC"]
+
+[tool.uv.sources]
+langchain-replicate = { git = "https://github.com/ibm-granite-community/langchain-replicate", rev = "95dc76abf4fec283b267839353a956b257cda14e" }

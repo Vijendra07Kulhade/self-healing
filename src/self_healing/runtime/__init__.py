@@ -23,6 +23,7 @@ from langgraph.types import Command, interrupt
 
 from self_healing.capabilities import Capabilities
 from self_healing.models import HarnessError, InvestigationResult, canonical
+from self_healing.runtime.models import resolve_model
 
 logger = logging.getLogger(__name__)
 
@@ -131,7 +132,7 @@ class AgentRuntime:
         domain_tools = definition.tool_factory(lease, caps)
         readonly = [collect_evidence, ask_user]
         backend = StateBackend()
-        model = self.model or lease["data"]["model"]
+        model = self.model if self.model is not None else resolve_model(lease["data"]["model"])
         classifier = create_agent(
             model=model,
             tools=readonly,
