@@ -18,9 +18,9 @@ Repository-local skills in `.agents/skills/` provide these Codex commands:
 | Command | Workflow |
 | --- | --- |
 | `$plan` | Inspect progress and plan the next slice using agent-skills planning-and-task-breakdown. |
-| `$verify` | Run Ruff, unit/integration tests, and the build; diagnose failures using agent-skills debugging-and-error-recovery. |
+| `$verify` | Start Docker services and smoke-test the live API and agent harness over HTTP. |
 | `$specs` | Inspect specifications or draft a requested change using agent-skills spec-driven-development. |
-| `$install` | Build the Docker image, prepare missing local configuration, and verify container entry points. |
+| `$install` | Build Docker images, prepare missing configuration, and run automated quality checks and tests. |
 
 The referenced `agent-skills` plugin must be available in Codex. Add a task after
 the command to focus it, for example `$plan finish coding handoff` or
@@ -33,17 +33,21 @@ only when invoked.
 
 Requires Docker with Docker Compose and a running Docker engine. Host Python and
 uv are optional. `$install` prepares missing configuration files, builds the
-shared API/worker image from `uv.lock`, and checks both entry points without
-starting services. To perform the same setup manually from the repository root:
+shared API/worker image from `uv.lock`, and checks entry points, lint, formatting,
+unit/integration tests, and package builds in a separate checks image. It uses a
+disposable test database and leaves application services stopped. Start manual
+setup from the repository root with:
 
 ```sh
 test -e .env || cp .env.example .env
 test -e config/local.json || cp config/example.json config/local.json
 docker compose config --quiet
-docker compose build api
+docker compose --profile install-checks build api checks
 docker compose run --rm --no-deps api self-healing-api --help
 docker compose run --rm --no-deps worker self-healing-worker --help
 ```
+
+Run the automated installation checks listed below before runtime verification.
 
 Edit `.env` to set `OPENAI_API_KEY` (or your selected provider's credential),
 `HARNESS_API_TOKEN`, `HARNESS_CLAIM_SECRET`, and `POSTGRES_PASSWORD`. Select the
@@ -59,6 +63,12 @@ Start the stack when ready:
 docker compose up -d --wait
 docker compose logs -f api worker
 ```
+
+`$verify` starts this stack and checks API health, authentication, and a small
+live investigation through the configured model provider. It polls the admitted
+run to completion and checks tool execution and structured results. This creates
+durable run/evidence records and incurs normal provider charges. It leaves the
+stack running and reports a provider failure separately from container health.
 
 The API is at `http://127.0.0.1:8000`. Both application services wait for a healthy
 PostgreSQL 17 container, mount `config/` read-only, and share a persistent artifact
@@ -99,11 +109,71 @@ arbitrary text or image prediction models cannot drive this agent. The example
 above is the integration's documented tool-calling model. Model versions can be
 pinned with `replicate:owner/name:version`.
 
+The adapter accepts nullable prediction versions during creation, polling, and
+cancellation, without changing the SDK globally. Models that do not expose both
+`messages` and `tools` inputs are rejected before prediction creation. In
+particular, Replicate's `openai/gpt-4.1` endpoint exposes messages but no native
+tools input, so it cannot drive this harness through this adapter. Use a compatible
+tool-calling endpoint, such as the integration's documented Granite model, or an
+OpenAI provider identifier with an OpenAI credential.
+
 Credentials are read from `REPLICATE_API_TOKEN` at execution time and stay out of
 stored run configuration. Provider tests use simulated HTTP responses to verify
 tool execution and structured results; they do not verify live model quality or
 account access. Existing provider identifiers such as `openai:gpt-4.1` continue
 to use LangChain's normal model selection.
+
+## Switch between Replicate and local Ollama
+
+Select either provider through the same `HARNESS_MODEL` setting in `.env`:
+
+| Provider | `HARNESS_MODEL` | Credential |
+| --- | --- | --- |
+| Replicate Granite | `replicate:ibm-granite/granite-4.1-8b` | `REPLICATE_API_TOKEN` |
+| Local Ollama Gemma | `ollama:gemma4:12b` | No provider key required |
+
+For local Gemma, run Ollama on the host with `gemma4:12b` installed, and set:
+
+```dotenv
+HARNESS_MODEL=ollama:gemma4:12b
+OLLAMA_BASE_URL=http://host.docker.internal:11434
+OLLAMA_NUM_CTX=16384
+OLLAMA_NUM_PREDICT=2048
+OLLAMA_THINK=false
+```
+
+`host.docker.internal` reaches the host from Docker Desktop. For host-based
+development, use `http://127.0.0.1:11434` instead. On Linux Docker Engine, configure
+a `host.docker.internal:host-gateway` extra host mapping and make Ollama reachable
+on that interface. The model must support native tool calling; check its
+capabilities using Ollama's `/api/show` endpoint. The context size is configurable
+because the coordinator's tool definitions and evidence need room beyond a short
+chat prompt. Larger values require more local memory.
+Thinking output is disabled by default for local agent execution; set
+`OLLAMA_THINK=true` to enable it on models that support it, at the cost of longer
+generation times.
+Each local model response is limited to 2048 generated tokens by default; raise
+`OLLAMA_NUM_PREDICT` when a task needs a larger structured result.
+
+After changing provider settings, recreate the application services so both
+processes receive the new environment:
+
+```sh
+docker compose up -d --wait --force-recreate api worker
+```
+
+`$verify` then runs the live HTTP smoke investigation with that provider. Model
+selection is saved when a run is admitted; existing runs keep their original
+model. The native [ChatOllama integration](https://docs.langchain.com/oss/python/integrations/chat/ollama#tool-calling)
+keeps the same agent graph, evidence tools, and structured results for local runs.
+The harness adapter preserves Ollama's `tool_name` on tool results so local models
+can associate collected evidence with the original function call.
+
+Live verification completed successfully with Replicate Granite 4.1 8B. Local
+`gemma4:12b` called the evidence tool, but its smoke investigation did not return
+the required structured result. Ollama provider support is available; this Gemma
+model's full investigation path remains unverified. Protocol regression tests
+use simulated provider responses and do not establish live model reliability.
 
 ## Optional host development
 
@@ -192,7 +262,25 @@ records transactionally. Pull work using `/v1/coding-work`; atomic claim endpoin
 use the configured claim secret. Push delivery and progress callbacks are still
 tracked in [TODO.md](TODO.md). Work creation is not a claim of external delivery.
 
-## Verify
+## Automated installation checks
+
+These checks belong to `$install`. The `install-checks` profile isolates the test
+runner and a disposable `harness_test` PostgreSQL database from the running
+application. Host Python and uv are unnecessary:
+
+```sh
+docker compose run --rm --no-deps checks ruff check src tests
+docker compose run --rm --no-deps checks ruff format --check src tests
+docker compose run --rm --no-deps checks pytest tests/unit -q -p no:cacheprovider
+docker compose --profile install-checks up -d --wait postgres-test
+docker compose run --rm checks pytest tests/integration -q -p no:cacheprovider
+docker compose run --rm --no-deps checks uv build --out-dir /tmp/dist
+docker compose rm --stop --force postgres-test
+```
+
+Always remove `postgres-test` after checks, including after failures. Its storage
+is temporary. Application database and artifact volumes are preserved.
+For optional host development, equivalent checks are:
 
 ```sh
 uv run pytest tests/unit -q

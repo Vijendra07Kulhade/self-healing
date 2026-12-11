@@ -1,5 +1,5 @@
 FROM ghcr.io/astral-sh/uv:0.13.9 AS uv
-FROM python:3.13-slim-bookworm
+FROM python:3.13-slim-bookworm AS runtime
 
 COPY --from=uv /uv /uvx /usr/local/bin/
 # The Replicate chat integration is locked to an upstream Git commit.
@@ -30,3 +30,15 @@ RUN groupadd --gid 10001 harness \
 USER harness
 EXPOSE 8000
 CMD ["self-healing-api", "--host", "0.0.0.0", "--port", "8000"]
+
+FROM runtime AS checks
+USER root
+ENV RUFF_CACHE_DIR=/tmp/ruff-cache
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --group dev --no-editable
+COPY tests ./tests
+USER harness
+CMD ["pytest", "tests/unit", "-q", "-p", "no:cacheprovider"]
+
+# Keep the default image focused on running the application.
+FROM runtime AS production

@@ -1,10 +1,12 @@
-# Only application sources and locked build inputs enter the image context.
+# Only application/test sources and locked build inputs enter the image context.
 **
 !Dockerfile
 !pyproject.toml
 !uv.lock
 !src/
 !src/**
+!tests/
+!tests/**
 !migrations/
 !migrations/application/
 !migrations/application/**

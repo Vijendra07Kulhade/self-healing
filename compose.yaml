@@ -5,6 +5,7 @@ x-application: &application
   env_file: .env
   environment:
     HARNESS_CONFIG: /app/config/local.json
+    OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
     # Host-side HARNESS_DATABASE_URL uses localhost; containers use service DNS.
     HARNESS_DATABASE_URL: ${HARNESS_DOCKER_DATABASE_URL:-postgresql://harness:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/harness}
   volumes:
@@ -15,6 +16,31 @@ x-application: &application
       condition: service_healthy
 
 services:
+  checks:
+    profiles: ["install-checks"]
+    image: self-healing-harness:checks
+    build:
+      context: .
+      target: checks
+    environment:
+      HARNESS_TEST_DATABASE_URL: postgresql://harness:harness-test@postgres-test:5432/harness_test
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+  postgres-test:
+    profiles: ["install-checks"]
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: harness
+      POSTGRES_PASSWORD: harness-test
+      POSTGRES_DB: harness_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U harness -d harness_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
   api:
     <<: *application
     ports:

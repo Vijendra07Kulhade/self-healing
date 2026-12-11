@@ -1,6 +1,6 @@
 ---
 name: install
-description: Build this self-healing project's Docker image and prepare local configuration. Use for project setup, not Codex skill or plugin installation.
+description: Build this self-healing project's Docker images, prepare local configuration, and run automated quality checks. Use for project setup, not Codex skill or plugin installation.
 ---
 
 Work from the repository root. Read `README.md`, `Dockerfile`, `compose.yaml`,
@@ -18,23 +18,38 @@ to `postgres`; `HARNESS_DOCKER_DATABASE_URL` optionally overrides its internal U
 Keep the lockfile unchanged.
 
 Validate Compose without printing interpolated credentials, build the shared
-application image, and verify its entry points in disposable containers:
+application and checks images, and verify entry points in disposable containers:
 
 ```sh
 docker compose config --quiet
-docker compose build api
+docker compose --profile install-checks build api checks
 docker compose run --rm --no-deps api self-healing-api --help
 docker compose run --rm --no-deps worker self-healing-worker --help
 ```
 
-`--no-deps` keeps PostgreSQL and application services stopped during verification.
-The image contains application dependencies; host-based development tools are
-available through the optional setup documented in `README.md`.
+Run the automated quality checks inside the checks image:
+
+```sh
+docker compose run --rm --no-deps checks ruff check src tests
+docker compose run --rm --no-deps checks ruff format --check src tests
+docker compose run --rm --no-deps checks pytest tests/unit -q -p no:cacheprovider
+docker compose --profile install-checks up -d --wait postgres-test
+docker compose run --rm checks pytest tests/integration -q -p no:cacheprovider
+docker compose run --rm --no-deps checks uv build --out-dir /tmp/dist
+```
+
+The `postgres-test` service uses a disposable `harness_test` database on private
+container networking, with temporary storage independent of the application
+database. Integration fixtures truncate data; use only this disposable database.
+After tests, stop and remove only `postgres-test`, including after a failure:
+`docker compose rm --stop --force postgres-test`. Preserve application containers
+and volumes. Record every check's result; do not hide failures behind later
+successful commands.
 
 Use the installed `agent-skills:source-driven-development` workflow if resolving
 setup questions beyond the documented commands; report it if unavailable.
-Report build and entry-point verification results, configuration created or
-preserved, and remaining database/provider prerequisites. Start services with
-`docker compose up -d --wait` only when asked to run the application. API/worker
-startup applies runtime migrations; installation must not start them or make
-live model calls.
+Use `agent-skills:debugging-and-error-recovery` to diagnose unexpected failures.
+Report builds, entry points, each quality check and test count, configuration
+created or preserved, and remaining database/provider prerequisites. Application
+startup and live provider checks belong to `$verify`; installation runs only
+disposable checks and must not start the application stack or make model calls.
